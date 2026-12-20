@@ -7,3 +7,4 @@ __pycache__/
 sine_wave.png
 outputs/
 audio_samples/
+*.pyc
