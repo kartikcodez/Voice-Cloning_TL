@@ -108,3 +108,52 @@ Personal voice recordings and generated outputs are excluded from version contro
 ### Next Steps
 
 Integrate a pretrained zero-shot voice cloning model and generate synthesized speech using reference voice recordings.
+## Week 2 — Zero-Shot Voice Cloning
+
+### Implementation
+
+- Integrated OpenVoice V2 and MeloTTS for zero-shot voice cloning.
+- Configured an isolated Python environment with GPU acceleration in Google Colab.
+- Implemented persistent Google Drive storage for model checkpoints, reference recordings and generated audio.
+- Extracted 256-dimensional speaker embeddings using pretrained neural networks.
+- Implemented tone colour conversion with audio watermarking.
+- Visualized waveforms and Mel-spectrograms.
+- Extracted acoustic metrics, including median pitch, RMS amplitude and spectral centroid.
+- Implemented speaker embedding comparison using cosine similarity.
+
+### Experimental Results
+
+| Experiment | Configuration | Subjective Score |
+|---|---|---:|
+| 01 | Default English | 2.8/5 |
+| 02 | Indian English | 3.6/5 |
+| 03 | Longer reference recording | 3.8/5 |
+| 04 | Reduced speaking speed (0.9x) | 4.0/5 |
+
+### Quantitative Evaluation
+
+| Comparison | Cosine Similarity |
+|---|---:|
+| Reference vs Base Speech | 0.1369 |
+| Reference vs Cloned Speech | 0.8763 |
+| Base Speech vs Cloned Speech | 0.0859 |
+| Absolute Improvement | +0.7394 |
+
+### Current Best Configuration
+
+- Model: OpenVoice V2 + MeloTTS
+- Language: English
+- Base speaker: EN_INDIA
+- Speaking speed: 0.9x
+- Reference: Longer voice recording
+- Watermarking: Enabled
+
+### Limitations
+
+The subjective evaluation is based on a single listener and speaker. Cosine similarity is calculated using OpenVoice's own speaker encoder and does not represent voice cloning accuracy or independent speaker verification.
+
+### Remaining Tasks
+
+- Multiple consenting speaker evaluation.
+- Refactor inference pipeline into reusable functions.
+- Final Week 2 documentation and submission.
