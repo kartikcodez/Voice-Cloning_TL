@@ -213,3 +213,41 @@ Inference times exclude initial model loading and subsequent similarity evaluati
 - Improve speech naturalness and reference audio preprocessing.
 - Explore alternative synthesis configurations and independent evaluation methods.
 - Maintain responsible voice cloning practices and watermarking.
+
+## Week 3 — Voice Cloning & Speech Synthesis Studio
+
+### Day 1 — Web Application Development
+
+- Developed an interactive Gradio-based voice cloning application.
+- Integrated OpenVoice V2 and MeloTTS using reusable inference functions.
+- Implemented one-time model initialization for repeated inference requests.
+- Added reference audio upload, custom text input, base speaker selection and speaking speed control.
+- Implemented generated audio playback and download.
+- Integrated speaker cosine similarity and inference time reporting.
+- Added password authentication and voice usage consent validation.
+- Implemented temporary output storage and unique filenames.
+- Added handling for generated audio that is too short for similarity evaluation.
+- Resolved application startup, audio upload, Matplotlib backend and playback issues.
+
+### Initial Application Test
+
+| Metric | Result |
+|---|---:|
+| Reference vs Base Similarity | 0.1278 |
+| Reference vs Cloned Similarity | 0.8593 |
+| Similarity Improvement | +0.7315 |
+| CPU Inference Time | 101.46 s |
+
+### Current Limitations
+
+- Microphone recording is temporarily disabled.
+- CPU inference is significantly slower than GPU inference.
+- Speaker similarity uses OpenVoice's internal encoder.
+- The application currently runs through a temporary, password-protected Gradio share link.
+
+### Upcoming Features
+
+- Waveform and Mel-spectrogram visualization.
+- Audio preprocessing and noise reduction.
+- Speech naturalness improvement.
+- Independent speaker similarity evaluation.
