@@ -245,9 +245,28 @@ Inference times exclude initial model loading and subsequent similarity evaluati
 - Speaker similarity uses OpenVoice's internal encoder.
 - The application currently runs through a temporary, password-protected Gradio share link.
 
-### Upcoming Features
+### Day 2 — Audio Visualization and Acoustic Analysis
 
-- Waveform and Mel-spectrogram visualization.
-- Audio preprocessing and noise reduction.
+- Implemented waveform comparison between reference and generated audio.
+- Integrated Mel-spectrogram visualization using Librosa and Matplotlib.
+- Implemented acoustic feature extraction:
+  - Audio duration
+  - Median fundamental frequency using pYIN
+  - RMS amplitude
+  - Spectral centroid
+  - Original sample rate
+- Standardized audio analysis at 22,050 Hz.
+- Integrated dedicated visualization and acoustic metrics tabs into the Gradio interface.
+- Implemented error handling to preserve generated speech when audio analysis fails.
+- Improved application layout and verified all visualization components.
+
+### Observations
+
+Acoustic measurements provide additional insights into the characteristics of reference and generated speech. Differences in pitch, amplitude and spectral properties do not independently establish voice cloning accuracy, particularly when recordings contain different spoken content.
+
+### Next Steps
+
+- Reference audio preprocessing.
+- Silence trimming and noise reduction.
+- Audio normalization.
 - Speech naturalness improvement.
-- Independent speaker similarity evaluation.
