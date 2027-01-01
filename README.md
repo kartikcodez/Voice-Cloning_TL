@@ -270,3 +270,45 @@ Acoustic measurements provide additional insights into the characteristics of re
 - Silence trimming and noise reduction.
 - Audio normalization.
 - Speech naturalness improvement.
+### Day 3 — Audio Preprocessing and Noise Reduction
+
+#### Implementation
+
+- Implemented an optional reference audio preprocessing pipeline.
+- Standardized reference audio to mono at 22,050 Hz.
+- Integrated fourth-order Butterworth high-pass filtering with a 70 Hz cutoff.
+- Implemented silence trimming and peak amplitude normalization.
+- Integrated non-stationary spectral noise reduction using NoiseReduce.
+- Added configurable preprocessing controls to the Gradio interface.
+- Added a dedicated preprocessing comparison tab featuring:
+  - Preprocessed reference audio playback.
+  - Original and processed waveform comparison.
+  - Duration, RMS amplitude and peak amplitude measurements.
+- Verified preprocessing integration and existing application functionality.
+
+#### Experimental Results
+
+| Configuration | Cosine Similarity | Inference Time (s) |
+|---|---:|---:|
+| No preprocessing | 0.7803 | 2.01 |
+| Basic preprocessing | 0.7940 | 4.55 |
+| Full preprocessing with noise reduction | 0.7850 | 1.52 |
+
+#### Observations
+
+- Basic preprocessing achieved the highest observed cosine similarity, with an absolute increase of 0.0137 over the baseline.
+- Full preprocessing produced a more bass-heavy voice in subjective listening.
+- Noise reduction remains optional to avoid unnecessary removal of useful speech characteristics.
+
+#### Evaluation Limitations
+
+- Speaker similarity was measured against the effective conditioning reference, which differs across configurations.
+- Each configuration was tested once.
+- Inference times exclude preprocessing and acoustic analysis.
+- Further evaluation against a fixed reference recording is required before establishing quality improvements.
+
+#### Next Steps
+
+- Improve speech naturalness.
+- Evaluate base speaker and speaking speed configurations.
+- Implement consistent speaker similarity evaluation.

@@ -16,6 +16,9 @@ from voice_cloning import (
     clone_voice,
     evaluate_similarity
 )
+import noisereduce as nr
+
+from scipy.signal import butter, sosfiltfilt
 
 
 # ================= INITIALIZATION =================
@@ -48,6 +51,120 @@ BASE_SPEAKERS = {
         / (speaker.lower().replace("_", "-") + ".pth")
     ).is_file()
 }
+
+# ================= AUDIO PREPROCESSING =================
+
+PREPROCESS_SR = 22050
+
+
+def preprocess_audio(
+    audio_path,
+    output_path,
+    trim_silence=True,
+    reduce_noise=False,
+    normalize=True,
+    highpass=True,
+    noise_strength=0.5
+):
+
+    audio, sr = librosa.load(
+        str(audio_path),
+        sr=PREPROCESS_SR,
+        mono=True
+    )
+
+    if len(audio) == 0:
+        raise ValueError("Empty reference recording.")
+
+    if not np.all(np.isfinite(audio)):
+        raise ValueError("Invalid audio samples.")
+
+    original_duration = len(audio) / sr
+
+    applied_steps = []
+
+    # 1. High-pass filtering
+
+    if highpass:
+
+        sos = butter(
+            N=4,
+            Wn=70,
+            btype="highpass",
+            fs=sr,
+            output="sos"
+        )
+
+        audio = sosfiltfilt(sos, audio)
+
+        applied_steps.append("High-pass filtering")
+
+    # 2. Noise reduction
+
+    if reduce_noise:
+
+        audio = nr.reduce_noise(
+            y=audio,
+            sr=sr,
+            stationary=False,
+            prop_decrease=float(noise_strength),
+            use_torch=False
+        )
+
+        applied_steps.append("Noise reduction")
+
+    # 3. Silence trimming
+
+    if trim_silence:
+
+        audio, _ = librosa.effects.trim(
+            audio,
+            top_db=30
+        )
+
+        applied_steps.append("Silence trimming")
+
+    if len(audio) == 0 or np.max(np.abs(audio)) < 1e-6:
+        raise ValueError(
+            "No usable signal remains after preprocessing."
+        )
+
+    # 4. Peak amplitude normalization
+
+    if normalize:
+
+        peak = np.max(np.abs(audio))
+
+        if peak > 1e-6:
+            audio = 0.95 * audio / peak
+
+        applied_steps.append("Peak normalization")
+
+    # Prevent clipping
+
+    audio = np.clip(audio, -1.0, 1.0)
+
+    processed_duration = len(audio) / sr
+
+    sf.write(
+        str(output_path),
+        audio,
+        sr,
+        subtype="PCM_16"
+    )
+
+    print("\nREFERENCE PREPROCESSING COMPLETED")
+    print("Original duration:", original_duration)
+    print("Processed duration:", processed_duration)
+    print("Applied steps:", applied_steps)
+
+    return {
+        "path": output_path,
+        "original_duration": original_duration,
+        "processed_duration": processed_duration,
+        "applied_steps": applied_steps
+    }
+
 
 # ================= AUDIO ANALYSIS =================
 
@@ -244,6 +361,75 @@ def create_metrics_table(reference, generated):
 
     return pd.DataFrame(rows)
 
+# ================= PREPROCESSING COMPARISON =================
+
+def compare_preprocessed_audio(original_path, processed_path):
+
+    original, sr = librosa.load(
+        str(original_path),
+        sr=PREPROCESS_SR,
+        mono=True
+    )
+
+    processed, _ = librosa.load(
+        str(processed_path),
+        sr=PREPROCESS_SR,
+        mono=True
+    )
+
+    original_features = {
+        "audio": original,
+        "sr": sr,
+        "duration": len(original) / sr
+    }
+
+    processed_features = {
+        "audio": processed,
+        "sr": sr,
+        "duration": len(processed) / sr
+    }
+
+    # Reuse our existing waveform function
+    fig = create_waveform_comparison(
+        original_features,
+        processed_features
+    )
+
+    fig.axes[0].set_title("Original Reference")
+    fig.axes[1].set_title("Preprocessed Reference")
+
+    # Calculate comparison metrics
+    metrics = pd.DataFrame({
+        "Metric": [
+            "Duration (s)",
+            "RMS Amplitude",
+            "Peak Amplitude"
+        ],
+
+        "Original": [
+            round(len(original) / sr, 2),
+            round(float(np.sqrt(np.mean(original ** 2))), 4),
+            round(float(np.max(np.abs(original))), 4)
+        ],
+
+        "Processed": [
+            round(len(processed) / sr, 2),
+            round(float(np.sqrt(np.mean(processed ** 2))), 4),
+            round(float(np.max(np.abs(processed))), 4)
+        ]
+    })
+
+    processed_audio, processed_sr = sf.read(
+        str(processed_path),
+        dtype="float32"
+    )
+
+    return (
+        (processed_sr, processed_audio),
+        fig,
+        metrics
+    )
+
 
 # ================= INFERENCE FUNCTION =================
 
@@ -252,7 +438,13 @@ def generate_voice(
     text,
     base_speaker,
     speed,
-    consent
+    consent,
+    enable_preprocessing,
+    trim_silence,
+    reduce_noise,
+    normalize,
+    highpass,
+    noise_strength
 ):
     print("Received reference:", repr(reference_audio), flush=True)
     if not consent:
@@ -274,9 +466,49 @@ def generate_voice(
 
     experiment_name = uuid.uuid4().hex[:12]
 
+    effective_reference = reference_audio
+
+    preprocessing_message = "Preprocessing disabled."
+
+    if enable_preprocessing:
+
+        processed_path = engine.OUTPUT_DIR / (
+            f"processed_reference_{experiment_name}.wav"
+        )
+
+        try:
+
+            processed = preprocess_audio(
+                audio_path=reference_audio,
+                output_path=processed_path,
+                trim_silence=trim_silence,
+                reduce_noise=reduce_noise,
+                normalize=normalize,
+                highpass=highpass,
+                noise_strength=noise_strength
+            )
+
+        except Exception as e:
+
+            raise gr.Error(
+                f"Reference preprocessing failed: {e}"
+            )
+
+        effective_reference = str(processed["path"])
+
+        steps = ", ".join(processed["applied_steps"])
+
+        preprocessing_message = (
+            f"Applied: {steps or 'Format standardization'}. "
+            f"Duration: "
+            f"{processed['original_duration']:.2f}s → "
+            f"{processed['processed_duration']:.2f}s."
+        )
+
+
     result = clone_voice(
         text=text.strip(),
-        reference_audio=reference_audio,
+        reference_audio=effective_reference,
         converter=converter,
         tts_model=tts_model,
         speaker=BASE_SPEAKERS[base_speaker],
@@ -355,6 +587,38 @@ def generate_voice(
         status_message += (
             " Audio visualization could not be completed."
         )
+    status_message += "\n" + preprocessing_message
+
+    processed_audio_output = None
+    preprocessing_plot = None
+    preprocessing_metrics = None
+
+    if enable_preprocessing:
+
+        try:
+
+            (
+                processed_audio_output,
+                preprocessing_plot,
+                preprocessing_metrics
+            ) = compare_preprocessed_audio(
+                reference_audio,
+                effective_reference
+            )
+
+            print("Preprocessing comparison completed.")
+
+        except Exception as e:
+
+            print(
+                "Preprocessing comparison failed:",
+                repr(e),
+                flush=True
+            )
+
+            status_message += (
+                "\nPreprocessing comparison unavailable."
+            )
 
     return (
         (sample_rate, audio_data),
@@ -363,7 +627,10 @@ def generate_voice(
         status_message,
         waveform_plot,
         spectrogram_plot,
-        metrics_table
+        metrics_table,
+        processed_audio_output,
+        preprocessing_plot,
+        preprocessing_metrics
     )
 
 
@@ -431,6 +698,45 @@ with gr.Blocks(
                 value=False
             )
 
+            with gr.Accordion(
+                "Reference Audio Preprocessing",
+                open=False
+            ):
+
+                enable_preprocessing = gr.Checkbox(
+                    label="Enable preprocessing",
+                    value=False
+                )
+
+                trim_silence = gr.Checkbox(
+                    label="Trim silence",
+                    value=True
+                )
+
+                reduce_noise = gr.Checkbox(
+                    label="Reduce background noise",
+                    value=False
+                )
+
+                normalize = gr.Checkbox(
+                    label="Normalize amplitude",
+                    value=True
+                )
+
+                highpass = gr.Checkbox(
+                    label="High-pass filtering",
+                    value=True
+                )
+
+                noise_strength = gr.Slider(
+                    minimum=0.0,
+                    maximum=1.0,
+                    value=0.5,
+                    step=0.1,
+                    label="Noise reduction strength"
+                )
+
+
             generate_button = gr.Button(
                 "Generate Cloned Speech",
                 variant="primary"
@@ -493,6 +799,42 @@ with gr.Blocks(
                 datatype=["str", "str", "str"],
                 interactive=False
             )
+        
+        with gr.Tab("Preprocessing"):
+
+            gr.Markdown(
+                """
+                Compare the original reference recording
+                with the preprocessed audio used for
+                speaker embedding extraction.
+
+                Enable preprocessing before generating
+                speech to view these results.
+                """
+            )
+
+            processed_audio_component = gr.Audio(
+                label="Preprocessed Reference Audio",
+                type="numpy",
+                format="wav",
+                interactive=False
+            )
+
+            preprocessing_waveform = gr.Plot(
+                label="Original vs Preprocessed Waveform"
+            )
+
+            preprocessing_table = gr.Dataframe(
+                headers=[
+                    "Metric",
+                    "Original",
+                    "Processed"
+                ],
+                datatype=["str", "number", "number"],
+                interactive=False
+            )
+
+
     generate_button.click(
         fn=generate_voice,
         inputs=[
@@ -500,7 +842,13 @@ with gr.Blocks(
             text,
             speaker,
             speed,
-            consent
+            consent,
+            enable_preprocessing,
+            trim_silence,
+            reduce_noise,
+            normalize,
+            highpass,
+            noise_strength
         ],
         outputs=[
             output_audio,
@@ -509,11 +857,15 @@ with gr.Blocks(
             status,
             waveform_output,
             spectrogram_output,
-            metrics_output
+            metrics_output,
+            processed_audio_component,
+            preprocessing_waveform,
+            preprocessing_table
         ],
         concurrency_limit=1,
         api_name=False
     )
+
 
 
 # ================= LAUNCH =================
